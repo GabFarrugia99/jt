@@ -22,7 +22,12 @@ tests/e2e/           Playwright: changes a status in the UI with the GitHub API 
 
 ## Privacy: who can see what
 
-**A GitHub Pages site is always public**, even when the repo is private. Access-controlled Pages is only available on GitHub Enterprise Cloud. That's why this app builds **without any data**. Anyone who opens the site without a token sees only a "connect your token" screen. Your jobs, statuses and notes stay in the private repo and are only fetched by a browser that holds your token.
+**A GitHub Pages site is always public**, even when the repo is private. Access-controlled Pages is only available on GitHub Enterprise Cloud. So the site contains **no job data**, only the app and an `auth.json` file.
+
+- `auth.json` holds a fine-grained GitHub token (Contents read/write on this repo only), **encrypted** with the login password. It uses AES-256-GCM, with the key derived from the password via PBKDF2-SHA256 (600,000 iterations). The username is bound in as well.
+- The **login screen** (username `lisinda`) decrypts the token in the browser. The dashboard then loads and saves `data/*.json` straight from this private repo. A wrong username or password decrypts nothing, so visitors see only the login form.
+- **The protection is only as strong as the password**, because anyone can download `auth.json` and try passwords offline. Use a long passphrase of four or more random words or 16+ characters, not a short or reused password.
+- The deploy fails if the token or password appears anywhere in the build, or if job data was bundled.
 
 The candidate's CV and personal details are not stored anywhere in this repo.
 
@@ -45,22 +50,26 @@ Pick one:
 1. In the Cloudflare dashboard, go to Workers & Pages → Create → Pages → Connect to Git, and pick this repo.
 2. Framework preset: *None*. Build command: `npm run build`. Build output directory: `dist`.
 3. Environment variables (optional, these are the defaults): `VITE_REPO_OWNER=GabFarrugia99`, `VITE_REPO_NAME=jt`, `VITE_REPO_BRANCH=main`.
+   Add `DASHBOARD_PASSWORD` and `DASHBOARD_TOKEN` as encrypted variables too (see step 3); the build uses them to create `auth.json`.
 4. To put a real login in front of the site later, add Cloudflare Access (free for small teams) on the Pages domain.
 
 Leave `DEPLOY_TO_PAGES` unset with option B, so the GitHub Pages workflow stays off.
 
-### 3. Create the token
+### 3. Set up the login
 
-1. Go to https://github.com/settings/personal-access-tokens/new (a **fine-grained** token).
-2. Token name: `jt dashboard`. Set an **expiration** (90 days is sensible) and set a reminder to renew it.
-3. Resource owner: you. Repository access: **Only select repositories** → `jt`.
-4. Permissions → Repository permissions → **Contents: Read and write**. Leave everything else as *No access*. (Metadata: read-only is added automatically.)
-5. Generate the token, open the dashboard, click **Settings**, paste it in and save.
+1. **Create the token the site will use.** Go to https://github.com/settings/personal-access-tokens/new and create a **fine-grained** token named `jt dashboard`. Set an expiration (90 days is sensible). Under Repository access, choose **Only select repositories** → `jt`. Under Permissions → Repository permissions, set **Contents: Read and write** and leave everything else at *No access*.
+2. **Add two repository secrets** in Settings → Secrets and variables → Actions → **Secrets** → New repository secret:
+   - `DASHBOARD_TOKEN`: the token from step 1.
+   - `DASHBOARD_PASSWORD`: the password Lisinda will type. Make it a long passphrase.
+3. Optionally, to use a username other than `lisinda`, add the **Variable** `DASHBOARD_USERNAME`.
+4. Run *Deploy to GitHub Pages* from the Actions tab. Then open the site and sign in.
 
-Keep these points in mind about the token:
-- It's stored only in that browser's `localStorage` and never leaves it except in requests to `api.github.com`. A strict Content-Security-Policy blocks connections to any other host. The page loads no third-party scripts and renders data as text, never as HTML.
-- It's never committed, logged or put in a URL. **Forget token** removes it from the browser.
-- Anyone with access to that browser profile can use it. Don't save it on a shared computer. If a device is lost, revoke the token on GitHub.
+To **change the password** or **renew the token**, update the secret and re-run the deploy. Signed-in devices keep working until they sign out or the old token expires. To lock everyone out at once, revoke the token on GitHub.
+
+Notes:
+- "Keep me signed in on this device" stores the decrypted token in that browser's `localStorage`. Without it, the session ends when the tab closes. Don't tick it on a shared computer.
+- A strict Content-Security-Policy only allows connections to this site and `api.github.com`. The page loads no third-party scripts and renders data as text, never as HTML.
+- The owner can still use a personal token instead: Login screen → *Advanced: use a GitHub token*.
 
 ### 4. The hourly job
 

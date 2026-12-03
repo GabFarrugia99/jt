@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import { countStatuses } from '../../shared/merge.ts';
 import { AddJobDialog } from './components/AddJobDialog.tsx';
 import { CompaniesView } from './components/CompaniesView.tsx';
-import { ConnectScreen } from './components/ConnectScreen.tsx';
+import { LoginScreen } from './components/LoginScreen.tsx';
 import { Filters } from './components/Filters.tsx';
 import { JobCards } from './components/JobCard.tsx';
 import { JobTable } from './components/JobTable.tsx';
@@ -72,10 +72,10 @@ export function App() {
     return (id: string) => m.get(id) ?? id;
   }, [categories]);
 
-  if (s.phase === 'no-token' || s.phase === 'error') {
+  if (s.phase === 'login' || s.phase === 'error') {
     return (
       <>
-        <ConnectScreen error={s.error} />
+        <LoginScreen error={s.error} vault={s.vault} />
         <Toasts toasts={s.toasts} />
       </>
     );

@@ -11,7 +11,7 @@ function devCsp(): Plugin {
     apply: 'serve',
     transformIndexHtml(html) {
       return html
-        .replace("connect-src https://api.github.com", "connect-src 'self' ws: wss: https://api.github.com")
+        .replace("connect-src 'self' https://api.github.com", "connect-src 'self' ws: wss: https://api.github.com")
         .replace("style-src 'self'", "style-src 'self' 'unsafe-inline'");
     },
   };

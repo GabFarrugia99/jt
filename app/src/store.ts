@@ -16,9 +16,12 @@ import type {
 import { jobId } from '../../shared/ids.ts';
 import { PATHS, type Backend } from './backend.ts';
 import { todayISO } from './lib/dates.ts';
-import { loadRepo, loadToken } from './storage.ts';
+import { loadRepo, loadToken, saveSession, signOut, type RepoSettings } from './storage.ts';
+import { decryptVault, parseVaultFile, VaultError, type VaultFile } from '../../shared/vault.ts';
 
-export type Phase = 'no-token' | 'loading' | 'ready' | 'error';
+export type Phase = 'login' | 'loading' | 'ready' | 'error';
+/** State of ./auth.json, the password-encrypted session written at deploy time. */
+export type VaultState = 'unknown' | 'ready' | 'missing' | 'error';
 export type SaveState = 'idle' | 'saving' | 'saved' | 'error';
 export type JobPatch = Partial<Pick<Job, 'status' | 'dateApplied' | 'notes'>>;
 
@@ -36,6 +39,7 @@ export interface Toast {
 
 export interface State {
   phase: Phase;
+  vault: VaultState;
   demo: boolean;
   error: LoadError | null;
   config: Config | null;
@@ -95,6 +99,7 @@ export function isDemoRequested(): boolean {
 export class Store {
   state: State = {
     phase: 'loading',
+    vault: 'unknown',
     demo: false,
     error: null,
     config: null,
@@ -143,12 +148,69 @@ export class Store {
     const token = loadToken();
     if (!token) {
       this.backend = null;
-      this.set({ phase: 'no-token', error: null, config: null, jobs: null, checks: null, history: null });
+      this.set({ phase: 'login', error: null, config: null, jobs: null, checks: null, history: null });
+      void this.fetchVault();
       return;
     }
     const repo = loadRepo();
     this.backend = new GitHubContents({ owner: repo.owner, repo: repo.name, branch: repo.branch, token });
     return this.load();
+  }
+
+  // ---------------------------------------------------------------- sign-in
+
+  private vaultFile: VaultFile | null = null;
+
+  /** Fetch ./auth.json (same origin). Missing = the site was deployed without a password. */
+  async fetchVault(): Promise<VaultFile | null> {
+    if (this.vaultFile) return this.vaultFile;
+    try {
+      const res = await fetch('./auth.json', { cache: 'no-store', credentials: 'same-origin' });
+      if (res.status === 404) {
+        this.set({ vault: 'missing' });
+        return null;
+      }
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      this.vaultFile = parseVaultFile(await res.json());
+      this.set({ vault: 'ready' });
+      return this.vaultFile;
+    } catch {
+      // Includes the SPA-fallback case where a host answers with index.html (JSON parse fails).
+      this.set({ vault: 'error' });
+      return null;
+    }
+  }
+
+  /** Returns null on success, else a message safe to show. Failures are slowed down on purpose. */
+  async login(username: string, password: string, keep: boolean): Promise<string | null> {
+    const file = await this.fetchVault();
+    if (!file)
+      return this.state.vault === 'missing'
+        ? 'Sign-in is not set up on this site yet.'
+        : 'Could not load the sign-in data. Check your connection and try again.';
+    try {
+      const secret = await decryptVault(file, username, password);
+      saveSession(secret.token, { owner: secret.owner, name: secret.repo, branch: secret.branch }, keep);
+    } catch (e) {
+      await new Promise((r) => setTimeout(r, 1000));
+      return e instanceof VaultError ? 'Wrong username or password' : 'Sign-in failed on this browser.';
+    }
+    await this.connect();
+    return null;
+  }
+
+  /** Advanced: the owner signs in with their own GitHub token instead of the password. */
+  useToken(token: string, repo: RepoSettings, keep: boolean): Promise<void> {
+    saveSession(token, repo, keep);
+    return this.connect();
+  }
+
+  async signOut(): Promise<void> {
+    await this.queue; // let pending saves finish with the old token
+    signOut();
+    this.backend = null;
+    this.set({ phase: 'login', error: null, config: null, jobs: null, checks: null, history: null, save: 'idle' });
+    void this.fetchVault();
   }
 
   async load(): Promise<void> {
