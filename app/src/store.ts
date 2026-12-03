@@ -16,11 +16,10 @@ import type {
 import { jobId } from '../../shared/ids.ts';
 import { PATHS, type Backend } from './backend.ts';
 import { todayISO } from './lib/dates.ts';
-import { loadRepo, loadToken, loadViewer, saveSession, saveViewer, signOut, type RepoSettings } from './storage.ts';
-import { checkLogin } from './lib/login.ts';
+import { loadRepo, loadToken, saveSession, signOut, type RepoSettings } from './storage.ts';
 import type { PublishedData } from '../../shared/publish.ts';
 
-export type Phase = 'login' | 'loading' | 'ready' | 'error';
+export type Phase = 'loading' | 'ready' | 'error';
 export type SaveState = 'idle' | 'saving' | 'saved' | 'error';
 export type JobPatch = Partial<Pick<Job, 'status' | 'dateApplied' | 'notes'>>;
 
@@ -38,7 +37,7 @@ export interface Toast {
 
 export interface State {
   phase: Phase;
-  /** true = signed in with the simple login: data comes from ./data.json and nothing can be edited. */
+  /** true = public view: data comes from ./data.json and nothing can be edited (no owner token). */
   readOnly: boolean;
   generatedAt: string | null;
   demo: boolean;
@@ -151,28 +150,12 @@ export class Store {
     if (token) {
       const repo = loadRepo();
       this.backend = new GitHubContents({ owner: repo.owner, repo: repo.name, branch: repo.branch, token });
-      this.set({ readOnly: false });
+      // Start fresh: never show the public copy as if it were the editable live data.
+      this.set({ readOnly: false, generatedAt: null, config: null, jobs: null, checks: null, history: null });
       return this.load();
     }
     this.backend = null;
-    if (loadViewer()) return this.loadPublished();
-    this.set({ phase: 'login', readOnly: false, error: null, config: null, jobs: null, checks: null, history: null });
-  }
-
-  // ---------------------------------------------------------------- sign-in
-
-  /**
-   * Simple login (a gate, not access control: data.json is public). Returns null on
-   * success, else a message safe to show. Failures are slowed down a little.
-   */
-  async login(username: string, password: string, keep: boolean): Promise<string | null> {
-    if (!(await checkLogin(username, password))) {
-      await new Promise((r) => setTimeout(r, 700));
-      return 'Wrong username or password';
-    }
-    saveViewer(keep);
-    await this.connect();
-    return null;
+    return this.loadPublished();
   }
 
   /** Load the published read-only copy of the data. */
@@ -219,7 +202,9 @@ export class Store {
     await this.queue; // let pending saves finish with the old token
     signOut();
     this.backend = null;
-    this.set({ phase: 'login', readOnly: false, error: null, config: null, jobs: null, checks: null, history: null, save: 'idle' });
+    // Back to the public read-only view.
+    this.set({ phase: 'loading', readOnly: true, error: null, config: null, jobs: null, checks: null, history: null, save: 'idle' });
+    return this.loadPublished();
   }
 
   async load(): Promise<void> {

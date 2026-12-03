@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { HistoryFile, Job, JobsFile } from '../../shared/types.ts';
-import { login, PASSWORD, serveData, tokenSignIn, TOKEN } from './auth.ts';
+import { serveData, tokenSignIn, TOKEN } from './auth.ts';
 import { FakeGitHub } from './fake-github.ts';
 import { initialFiles } from './fixtures.ts';
 
@@ -20,14 +20,15 @@ async function setup(page: Page, opts: { data?: 'ok' | 'missing' } = {}) {
 /** Owner: open the site and sign in with a GitHub token (editable live mode). */
 async function openAsOwner(page: Page, keep = false) {
   await page.goto('/');
+  await expect(page.getByRole('region', { name: 'Summary' })).toBeVisible({ timeout: 15_000 });
   await tokenSignIn(page, { keep });
+  await expect(page.getByRole('button', { name: '+ Add job' })).toBeVisible({ timeout: 15_000 });
   await expect(page.getByRole('region', { name: 'Summary' })).toBeVisible({ timeout: 15_000 });
 }
 
-/** Viewer: simple login, read-only published data. */
-async function openAsViewer(page: Page, keep = false) {
+/** Visitor: the site opens straight on the read-only published data. */
+async function openAsViewer(page: Page) {
   await page.goto('/');
-  await login(page, { keep });
   await expect(page.getByRole('region', { name: 'Summary' })).toBeVisible({ timeout: 15_000 });
 }
 
@@ -103,7 +104,6 @@ test('status change saves through the API, survives a 409 conflict and logs hist
   expect(fake.authHeaders.every((h) => h === `Bearer ${TOKEN}`)).toBe(true);
   for (const u of [...allUrls, ...fake.urls]) expect(u).not.toContain(TOKEN);
   expect(await page.content()).not.toContain(TOKEN);
-  expect(await page.content()).not.toContain(PASSWORD);
   expect(cspErrors).toEqual([]);
   // Without "keep me signed in" the session lives in sessionStorage only.
   const where = await page.evaluate(() => ({ local: localStorage.getItem('jt.token'), session: sessionStorage.getItem('jt.token') }));
@@ -122,11 +122,11 @@ test('failed save rolls back and shows an inline error', async ({ page }) => {
   expect(fake.read<JobsFile>('data/jobs.json').jobs.find((j) => j.id === 'j_gamma')!.status).toBe('To apply');
 });
 
-test('the simple login shows everything read-only from data.json, without the API', async ({ page }) => {
+test('the site opens straight on everything read-only from data.json, without the API', async ({ page }) => {
   const { fake, allUrls, cspErrors } = await setup(page);
   await page.goto('/');
-  await login(page, { username: ' Lisinda ' });
   await expect(page.getByRole('region', { name: 'Summary' })).toBeVisible();
+  await expect(page.locator('input[type="password"]')).toHaveCount(0);
   await expect(page.getByText('PA to the Managing Director')).toBeVisible();
   // Status and notes are visible as text; nothing is editable.
   await expect(page.getByText('Ask about hybrid')).toBeVisible();
@@ -136,83 +136,58 @@ test('the simple login shows everything read-only from data.json, without the AP
   await expect(page.locator('textarea')).toHaveCount(0);
   await expect(page.locator('.status-badge').first()).toBeVisible();
   await expect(page.getByRole('button', { name: '+ Add job' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Sign out' })).toHaveCount(0);
   await expect(page.getByText(/Updated 5 min ago/)).toBeVisible();
   expect(fake.urls).toHaveLength(0);
   expect(allUrls.filter((u) => u.includes('api.github.com'))).toHaveLength(0);
-  expect(await page.content()).not.toContain(PASSWORD);
   expect(cspErrors).toEqual([]);
 });
 
-test('wrong password or username shows a generic error and loads no data', async ({ page }) => {
-  const { fake, allUrls } = await setup(page);
-  await page.goto('/');
-  await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
-
-  const t0 = Date.now();
-  await login(page, { password: 'not-the-password' });
-  await expect(page.getByRole('alert')).toHaveText('Wrong username or password');
-  expect(Date.now() - t0).toBeGreaterThanOrEqual(600);
-
-  await login(page, { username: 'someone-else' });
-  await expect(page.getByRole('alert')).toHaveText('Wrong username or password');
-
-  await expect(page.getByRole('region', { name: 'Summary' })).toHaveCount(0);
-  await expect(page.locator('body')).not.toContainText('Alpha Ltd');
-  expect(fake.urls).toHaveLength(0);
-  expect(allUrls.filter((u) => u.includes('data.json') || u.includes('api.github.com'))).toHaveLength(0);
-});
-
-test('keep me signed in survives a reload, and Sign out clears storage', async ({ page }) => {
+test('owner keep-signed-in survives a reload, and Sign out goes back to the read-only view', async ({ page }) => {
   await setup(page);
-  await openAsViewer(page, true);
-  expect(await page.evaluate(() => localStorage.getItem('jt.viewer'))).toBe('1');
+  await openAsOwner(page, true);
+  expect(await page.evaluate(() => localStorage.getItem('jt.token'))).toBe(TOKEN);
 
   await page.reload();
-  await expect(page.getByRole('region', { name: 'Summary' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '+ Add job' })).toBeVisible({ timeout: 15_000 });
 
+  await page.getByRole('button', { name: 'Settings' }).click();
   await page.getByRole('button', { name: 'Sign out' }).click();
-  await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Summary' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '+ Add job' })).toHaveCount(0);
+  await expect(page.locator('select.status-select')).toHaveCount(0);
   const left = await page.evaluate(() =>
     ['jt.token', 'jt.repo', 'jt.viewer'].flatMap((k) => [localStorage.getItem(k), sessionStorage.getItem(k)]),
   );
   expect(left).toEqual([null, null, null, null, null, null]);
   await page.reload();
-  await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Summary' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '+ Add job' })).toHaveCount(0);
 });
 
-test('a missing data.json shows a friendly error', async ({ page }) => {
+test('a missing data.json shows a friendly error and still offers owner sign-in', async ({ page }) => {
   await setup(page, { data: 'missing' });
   await page.goto('/');
-  await login(page);
   await expect(page.getByRole('alert')).toContainText("couldn't be loaded");
+  await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Owner: edit with a GitHub token' })).toBeVisible();
 });
 
 test('a token GitHub rejects explains the problem and offers Sign out', async ({ page }) => {
   const { fake } = await setup(page);
   fake.failAll = 401;
   await page.goto('/');
+  await expect(page.getByRole('region', { name: 'Summary' })).toBeVisible();
   await tokenSignIn(page);
   await expect(page.getByRole('alert')).toContainText('401');
   expect(await page.content()).not.toContain(TOKEN);
   await page.getByRole('button', { name: 'Sign out' }).click();
-  await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Summary' })).toBeVisible();
+  await expect(page.getByRole('button', { name: '+ Add job' })).toHaveCount(0);
 });
 
 test.describe('phone', () => {
   test.use({ viewport: { width: 375, height: 812 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
-
-  test('login screen fits without horizontal scroll', async ({ page }) => {
-    await setup(page);
-    await page.goto('/');
-    await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
-    const { scrollWidth, clientWidth } = await page.evaluate(() => ({
-      scrollWidth: document.documentElement.scrollWidth,
-      clientWidth: document.documentElement.clientWidth,
-    }));
-    expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
-    const h = await page.getByRole('button', { name: 'Sign in' }).evaluate((b) => b.getBoundingClientRect().height);
-    expect(h).toBeGreaterThanOrEqual(40);
-  });
 
   test('renders stacked cards without horizontal scroll', async ({ page }) => {
     await setup(page);

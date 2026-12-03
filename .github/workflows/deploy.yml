@@ -1,8 +1,8 @@
 name: Deploy to GitHub Pages
 
 # The site contains the app and data.json, a copy of data/jobs.json, checks.json and
-# history.json. The login screen is a simple gate, not real access control: anyone with
-# the URL can read data.json. The site is rebuilt on every data commit from the dashboard,
+# history.json. The site is public with no login: anyone with the URL can read everything
+# in data.json. Editing needs the owner's own GitHub token. The site is rebuilt on every data commit from the dashboard,
 # and the hourly check triggers it when it changed something.
 #
 # GitHub Pages from a private repo needs GitHub Pro (or Team/Enterprise). This workflow
@@ -46,7 +46,7 @@ jobs:
       - name: Check what was published
         run: |
           test -f dist/data.json
-          if grep -rqE '"(passwordSha256|userAgent)"' dist/data.json; then
+          if grep -rqE '"(passwordSha256|userAgent|repo)"' dist/data.json; then
             echo "::error::data.json contains config it shouldn't"; exit 1
           fi
           # Personal contact details (e.g. from a CV) must never be published.

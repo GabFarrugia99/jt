@@ -835,24 +835,6 @@ tr.is-offline td:first-child {
 .info-box p {
   margin: 6px 0 0;
 }
-.login-form {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-.login-form label:not(.check) {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  font-size: 0.9em;
-  color: var(--muted);
-}
-.login-form input:not([type='checkbox']) {
-  width: 100%;
-  font-size: 1rem;
-  color: var(--text);
-  min-height: 44px;
-}
 .btn-block {
   width: 100%;
   min-height: 44px;
@@ -984,6 +966,6 @@ details.advanced > summary {
   }
 }
 
-/* Read-only (simple login) view */
+/* Read-only (public) view */
 .notes-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.9em; }
 .status-badge { white-space: nowrap; }

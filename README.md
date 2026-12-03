@@ -24,9 +24,9 @@ tests/e2e/           Playwright: changes a status in the UI with the GitHub API 
 
 **A GitHub Pages site is always public**, even when the repo is private.
 
-- The site opens on a **login screen** (username `lisinda` plus a password). This is a **simple gate, not real security**: the job data, including statuses, dates applied and notes, ships with the site in `data.json`, and anyone who knows the URL can read it directly. This was a deliberate choice, to avoid any secret or token setup.
+- The site has **no login**. It opens straight on a **read-only** dashboard, and the job data (including statuses, dates applied and notes) ships with the site in `data.json`, so anyone who knows the URL can read it. This was a deliberate choice.
 - The page is marked `noindex`, so search engines shouldn't list it. Still, don't put anything in notes that you wouldn't want a stranger to read.
-- After logging in, the dashboard is **read-only**. To edit (status, date applied, notes, add jobs), use **Owner: edit with a GitHub token**. That loads and saves the live data in the private repo with your own fine-grained token, kept only in that browser.
+- To edit (status, date applied, notes, add jobs), click **Owner: Edit** and paste your own fine-grained GitHub token. That loads and saves the live data in the private repo, and the token stays only in that browser. **Settings → Sign out** removes it and goes back to the read-only view.
 - The published copy is rebuilt after every data commit from the dashboard, and after hourly checks that changed something, so it's usually a minute or two behind.
 
 The candidate's CV and personal details are not stored anywhere in this repo.
@@ -54,10 +54,9 @@ Pick one:
 
 Leave `DEPLOY_TO_PAGES` unset with option B, so the GitHub Pages workflow stays off.
 
-### 3. The login and the owner token
+### 3. The owner token
 
-- **Change the viewer password:** run `npm run set-password -- "new password"`, then commit `data/config.json`. That stores only a SHA-256 hash, and the site redeploys automatically. To change the username, edit `login.username` in `data/config.json`.
-- **Edit as the owner:** create a **fine-grained** token at https://github.com/settings/personal-access-tokens/new. Under Repository access choose **Only select repositories** → `jt`. Under Permissions set **Contents: Read and write**, and set an expiry. Then on the site, click **Owner: edit with a GitHub token** and paste it.
+- **Edit as the owner:** create a **fine-grained** token at https://github.com/settings/personal-access-tokens/new. Under Repository access choose **Only select repositories** → `jt`. Under Permissions set **Contents: Read and write**, and set an expiry. Then on the site, click **Owner: Edit** and paste it.
   - The token stays only in that browser's `localStorage`, is never committed, logged or put in a URL, and **Sign out** removes it.
   - A strict Content-Security-Policy only allows connections to this site and `api.github.com`.
 
