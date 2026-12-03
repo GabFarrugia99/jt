@@ -1,0 +1,137 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "type": "job-added",
+      "at": "2026-12-03T19:30:00.000Z",
+      "jobId": "j_s6v8dvzbv",
+      "source": "seed"
+    },
+    {
+      "type": "job-added",
+      "at": "2026-12-03T19:30:00.000Z",
+      "jobId": "j_olntgp5m9x",
+      "source": "seed"
+    },
+    {
+      "type": "job-added",
+      "at": "2026-12-03T19:30:00.000Z",
+      "jobId": "j_2c0nlkhfy8l",
+      "source": "seed"
+    },
+    {
+      "type": "job-added",
+      "at": "2026-12-03T19:30:00.000Z",
+      "jobId": "j_6d34jnuhpf",
+      "source": "seed"
+    },
+    {
+      "type": "job-added",
+      "at": "2026-12-03T19:30:00.000Z",
+      "jobId": "j_qnizeqs3b",
+      "source": "seed"
+    },
+    {
+      "type": "job-added",
+      "at": "2026-12-03T19:30:00.000Z",
+      "jobId": "j_1y2u6ud4yil",
+      "source": "seed"
+    },
+    {
+      "type": "job-added",
+      "at": "2026-12-03T19:30:00.000Z",
+      "jobId": "j_i1wx2ipjwp",
+      "source": "seed"
+    },
+    {
+      "type": "job-added",
+      "at": "2026-12-03T19:30:00.000Z",
+      "jobId": "j_28e8yfbj4sc",
+      "source": "seed"
+    },
+    {
+      "type": "job-added",
+      "at": "2026-12-03T19:30:00.000Z",
+      "jobId": "j_aho7qf9u43",
+      "source": "seed"
+    },
+    {
+      "type": "job-added",
+      "at": "2026-12-03T19:30:00.000Z",
+      "jobId": "j_1bu20m7buox",
+      "source": "seed"
+    },
+    {
+      "type": "job-added",
+      "at": "2026-12-03T19:30:00.000Z",
+      "jobId": "j_1yh5dmgf66o",
+      "source": "seed"
+    },
+    {
+      "type": "job-added",
+      "at": "2026-12-03T19:30:00.000Z",
+      "jobId": "j_oqh08esmpl",
+      "source": "seed"
+    },
+    {
+      "type": "job-added",
+      "at": "2026-12-03T19:30:00.000Z",
+      "jobId": "j_10z9d01xv3x",
+      "source": "seed"
+    },
+    {
+      "type": "job-added",
+      "at": "2026-12-03T19:30:00.000Z",
+      "jobId": "j_xkcbhkvfra",
+      "source": "seed"
+    },
+    {
+      "type": "job-added",
+      "at": "2026-12-03T19:30:00.000Z",
+      "jobId": "j_1g8deknwcts",
+      "source": "seed"
+    },
+    {
+      "type": "job-added",
+      "at": "2026-12-03T19:30:00.000Z",
+      "jobId": "j_1fe6c5n449m",
+      "source": "seed"
+    },
+    {
+      "type": "job-added",
+      "at": "2026-12-03T19:30:00.000Z",
+      "jobId": "j_pz7nl42rch",
+      "source": "seed"
+    },
+    {
+      "type": "job-added",
+      "at": "2026-12-03T19:30:00.000Z",
+      "jobId": "j_2ddnb774rf0",
+      "source": "seed"
+    },
+    {
+      "type": "job-added",
+      "at": "2026-12-03T19:30:00.000Z",
+      "jobId": "j_1967h22k2pp",
+      "source": "seed"
+    },
+    {
+      "type": "job-added",
+      "at": "2026-12-03T19:30:00.000Z",
+      "jobId": "j_2du1lovfrgj",
+      "source": "seed"
+    },
+    {
+      "type": "snapshot",
+      "at": "2026-12-03T19:30:00.000Z",
+      "counts": {
+        "To apply": 20
+      },
+      "listings": {
+        "open": 20,
+        "closed": 0,
+        "unknown": 0
+      }
+    }
+  ]
+}

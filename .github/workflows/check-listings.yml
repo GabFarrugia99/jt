@@ -1,0 +1,86 @@
+name: Check listings
+
+# Hourly at minute 17 rather than minute 0: the top of the hour is GitHub's busiest
+# slot for scheduled runs, so :00 jobs are the most likely to start late or be dropped.
+# Scheduled runs are best-effort either way; the dashboard shows when the last check ran.
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+    inputs:
+      scan:
+        description: 'Also scan the job boards for new listings'
+        type: boolean
+        default: true
+      dry_run:
+        description: 'Run without writing anything'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: check-listings
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci --no-audit --no-fund
+
+      # Only pay for a browser when a listing actually needs JavaScript to render.
+      - name: Do any listings need a browser?
+        id: needs_js
+        run: |
+          n=$(node -e "const j=require('./data/jobs.json');console.log(j.jobs.filter(x=>x.needsJs&&x.url).length)")
+          echo "count=$n" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Playwright browser
+        if: steps.needs_js.outputs.count != '0'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+
+      - name: Install Chromium
+        if: steps.needs_js.outputs.count != '0'
+        run: npx playwright install --with-deps chromium
+
+      # Board scan every 6 hours on the schedule (new jobs don't appear that fast, and it
+      # roughly halves the Actions minutes), or on a manual run when "scan" is ticked.
+      - name: Choose run options
+        id: opts
+        env:
+          EVENT: ${{ github.event_name }}
+          SCAN_INPUT: ${{ inputs.scan }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          args=""
+          hour=$(date -u +%H)
+          if [ "$EVENT" = "schedule" ]; then
+            if [ $((10#$hour % 6)) -ne 0 ]; then args="$args --no-scan"; fi
+          elif [ "$SCAN_INPUT" != "true" ]; then
+            args="$args --no-scan"
+          fi
+          if [ "$DRY_RUN" = "true" ]; then args="$args --dry-run"; fi
+          echo "args=$args" >> "$GITHUB_OUTPUT"
+
+      # The script reads and writes data/*.json through the GitHub Contents API with
+      # SHA-checked retries, so it merges safely with status changes saved from the
+      # dashboard in the meantime. It never touches status, date applied or notes.
+      - name: Check listings
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_REF_NAME: ${{ github.ref_name }}
+        run: npx tsx scripts/check-listings.ts ${{ steps.opts.outputs.args }}
