@@ -7,6 +7,11 @@ import { store } from '../store.ts';
 export const COMPANY_STATUSES: Company['status'][] = ['To research', 'To approach', 'Contacted', 'Replied', 'Not interested'];
 
 function CompanyNotes({ c }: { c: Company }) {
+  if (store.state.readOnly) return c.notes ? <p class="notes-text">{c.notes}</p> : <span class="muted">—</span>;
+  return <CompanyNotesInput c={c} />;
+}
+
+function CompanyNotesInput({ c }: { c: Company }) {
   const saved = c.notes ?? '';
   const [draft, setDraft] = useState(saved);
   const [focused, setFocused] = useState(false);
@@ -95,7 +100,7 @@ function AddCompanyForm() {
   );
 }
 
-export function CompaniesView({ companies, isPhone }: { companies: Company[]; isPhone: boolean }) {
+export function CompaniesView({ companies, isPhone, readOnly = false }: { companies: Company[]; isPhone: boolean; readOnly?: boolean }) {
   const rows = companies.map((c) => {
     const name = isHttpUrl(c.url) ? (
       <a href={c.url} target="_blank" rel="noopener noreferrer" class="job-title">
@@ -104,7 +109,9 @@ export function CompaniesView({ companies, isPhone }: { companies: Company[]; is
     ) : (
       <span class="job-title">{c.name}</span>
     );
-    const select = (
+    const select = readOnly ? (
+      <span class="badge">{c.status}</span>
+    ) : (
       <select
         aria-label={`Status: ${c.name}`}
         value={c.status}
@@ -167,7 +174,7 @@ export function CompaniesView({ companies, isPhone }: { companies: Company[]; is
           </div>
         )
       )}
-      <AddCompanyForm />
+      {!readOnly && <AddCompanyForm />}
     </section>
   );
 }

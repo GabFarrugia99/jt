@@ -22,7 +22,12 @@ tests/e2e/           Playwright: changes a status in the UI with the GitHub API 
 
 ## Privacy: who can see what
 
-**A GitHub Pages site is always public**, even when the repo is private. Access-controlled Pages is only available on GitHub Enterprise Cloud. That's why this app builds **without any data**. Anyone who opens the site without a token sees only a "connect your token" screen. Your jobs, statuses and notes stay in the private repo and are only fetched by a browser that holds your token.
+**A GitHub Pages site is always public**, even when the repo is private.
+
+- The site opens on a **login screen** (username `lisinda` plus a password). This is a **simple gate, not real security**: the job data, including statuses, dates applied and notes, ships with the site in `data.json`, and anyone who knows the URL can read it directly. This was a deliberate choice, to avoid any secret or token setup.
+- The page is marked `noindex`, so search engines shouldn't list it. Still, don't put anything in notes that you wouldn't want a stranger to read.
+- After logging in, the dashboard is **read-only**. To edit (status, date applied, notes, add jobs), use **Owner: edit with a GitHub token**. That loads and saves the live data in the private repo with your own fine-grained token, kept only in that browser.
+- The published copy is rebuilt after every data commit from the dashboard, and after hourly checks that changed something, so it's usually a minute or two behind.
 
 The candidate's CV and personal details are not stored anywhere in this repo.
 
@@ -49,18 +54,12 @@ Pick one:
 
 Leave `DEPLOY_TO_PAGES` unset with option B, so the GitHub Pages workflow stays off.
 
-### 3. Create the token
+### 3. The login and the owner token
 
-1. Go to https://github.com/settings/personal-access-tokens/new (a **fine-grained** token).
-2. Token name: `jt dashboard`. Set an **expiration** (90 days is sensible) and set a reminder to renew it.
-3. Resource owner: you. Repository access: **Only select repositories** → `jt`.
-4. Permissions → Repository permissions → **Contents: Read and write**. Leave everything else as *No access*. (Metadata: read-only is added automatically.)
-5. Generate the token, open the dashboard, click **Settings**, paste it in and save.
-
-Keep these points in mind about the token:
-- It's stored only in that browser's `localStorage` and never leaves it except in requests to `api.github.com`. A strict Content-Security-Policy blocks connections to any other host. The page loads no third-party scripts and renders data as text, never as HTML.
-- It's never committed, logged or put in a URL. **Forget token** removes it from the browser.
-- Anyone with access to that browser profile can use it. Don't save it on a shared computer. If a device is lost, revoke the token on GitHub.
+- **Change the viewer password:** run `npm run set-password -- "new password"`, then commit `data/config.json`. That stores only a SHA-256 hash, and the site redeploys automatically. To change the username, edit `login.username` in `data/config.json`.
+- **Edit as the owner:** create a **fine-grained** token at https://github.com/settings/personal-access-tokens/new. Under Repository access choose **Only select repositories** → `jt`. Under Permissions set **Contents: Read and write**, and set an expiry. Then on the site, click **Owner: edit with a GitHub token** and paste it.
+  - The token stays only in that browser's `localStorage`, is never committed, logged or put in a URL, and **Sign out** removes it.
+  - A strict Content-Security-Policy only allows connections to this site and `api.github.com`.
 
 ### 4. The hourly job
 

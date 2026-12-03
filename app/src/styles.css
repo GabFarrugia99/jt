@@ -826,6 +826,63 @@ tr.is-offline td:first-child {
 .error-box p {
   margin: 6px 0 0;
 }
+.info-box {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  padding: 10px 14px;
+  border-radius: 8px;
+}
+.info-box p {
+  margin: 6px 0 0;
+}
+.login-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.login-form label:not(.check) {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.9em;
+  color: var(--muted);
+}
+.login-form input:not([type='checkbox']) {
+  width: 100%;
+  font-size: 1rem;
+  color: var(--text);
+  min-height: 44px;
+}
+.btn-block {
+  width: 100%;
+  min-height: 44px;
+}
+.advanced {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+}
+.advanced .link-btn {
+  align-self: flex-start;
+  padding: 0;
+}
+details.advanced > summary {
+  cursor: pointer;
+  min-height: var(--tap);
+  display: flex;
+  align-items: center;
+  color: var(--accent);
+}
+.settings {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.settings p {
+  margin: 0;
+}
 .loading {
   color: var(--muted);
 }
@@ -926,3 +983,7 @@ tr.is-offline td:first-child {
     width: 100%;
   }
 }
+
+/* Read-only (simple login) view */
+.notes-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.9em; }
+.status-badge { white-space: nowrap; }

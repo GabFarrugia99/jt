@@ -5,14 +5,15 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit -p tsconfig.json && vite build",
+    "build": "tsc --noEmit -p tsconfig.json && vite build && tsx scripts/build-data.ts dist",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
     "test:e2e": "playwright test",
     "check": "tsx scripts/check-listings.ts",
     "scan": "tsx scripts/scan-boards.ts",
-    "import": "tsx scripts/import.ts"
+    "import": "tsx scripts/import.ts",
+    "set-password": "tsx scripts/set-password.ts"
   },
   "dependencies": {
     "preact": "10.29.8"

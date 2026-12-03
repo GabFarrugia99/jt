@@ -1,6 +1,5 @@
 import { useState } from 'preact/hooks';
-import { maskToken } from '../lib/format.ts';
-import { defaultRepo, forgetToken, loadRepo, loadToken, saveRepo, saveToken } from '../storage.ts';
+import { defaultRepo, loadRepo } from '../storage.ts';
 import { store } from '../store.ts';
 import { Modal } from './Modal.tsx';
 
@@ -20,52 +19,38 @@ export function TokenSteps() {
         Under <strong>Repository access</strong> choose <em>Only select repositories</em> and pick this repository.
       </li>
       <li>
-        Under <strong>Permissions → Repository permissions</strong> set <em>Contents</em> to <em>Read and write</em>{' '}
-        (nothing else is needed).
+        Under <strong>Permissions → Repository permissions</strong> set <em>Contents</em> to <em>Read and write</em>.
       </li>
-      <li>Generate the token, copy it and paste it below. It stays in this browser only.</li>
+      <li>Paste the token below. It stays in this browser and is only sent to api.github.com.</li>
     </ol>
   );
 }
 
-/** The settings form. Used inside the modal and on the connect screen. */
-export function SettingsForm({ onDone }: { onDone?: () => void }) {
-  const [token, setToken] = useState('');
-  const [stored, setStored] = useState(loadToken());
-  const [repo, setRepo] = useState(loadRepo());
+/** Advanced sign-in with the owner's own GitHub token (instead of the password). */
+export function TokenForm({ onDone }: { onDone?: () => void }) {
   const d = defaultRepo();
+  const [token, setToken] = useState('');
+  const [repo, setRepo] = useState(loadRepo());
+  const [keep, setKeep] = useState(false);
 
-  const save = (e: Event) => {
+  const submit = (e: Event) => {
     e.preventDefault();
-    if (token.trim()) saveToken(token);
-    saveRepo({
-      owner: repo.owner.trim() || d.owner,
-      name: repo.name.trim() || d.name,
-      branch: repo.branch.trim() || d.branch,
-    });
-    setToken('');
-    setStored(loadToken());
-    onDone?.();
-    void store.connect();
-  };
-
-  const forget = () => {
-    forgetToken();
-    setStored('');
+    if (!token.trim()) return;
+    const r = { owner: repo.owner.trim() || d.owner, name: repo.name.trim() || d.name, branch: repo.branch.trim() || d.branch };
     setToken('');
     onDone?.();
-    void store.connect();
+    void store.useToken(token, r, keep);
   };
 
   return (
-    <form class="form-grid settings" onSubmit={save} autoComplete="off">
+    <form class="form-grid" onSubmit={submit} autoComplete="off">
       <label class="span-2">
-        <span>Personal access token</span>
+        <span>GitHub token</span>
         <input
           type="password"
           autoComplete="off"
           spellcheck={false}
-          placeholder={stored ? `Saved token ${maskToken(stored)} — paste to replace` : 'github_pat_…'}
+          placeholder="github_pat_…"
           value={token}
           onInput={(e) => setToken(e.currentTarget.value)}
         />
@@ -82,20 +67,13 @@ export function SettingsForm({ onDone }: { onDone?: () => void }) {
         <span>Branch</span>
         <input value={repo.branch} placeholder={d.branch} onInput={(e) => setRepo({ ...repo, branch: e.currentTarget.value })} />
       </label>
-      <p class="muted small span-2">
-        The token is kept in this browser's localStorage and only ever sent to api.github.com.{' '}
-        <a href={TOKEN_URL} target="_blank" rel="noopener noreferrer">
-          Create a fine-grained token
-        </a>
-      </p>
+      <label class="check span-2">
+        <input type="checkbox" checked={keep} onChange={(e) => setKeep(e.currentTarget.checked)} />
+        Keep me signed in on this device
+      </label>
       <div class="form-actions span-2">
-        {stored && (
-          <button type="button" class="btn btn-danger" onClick={forget}>
-            Forget token
-          </button>
-        )}
-        <button type="submit" class="btn btn-primary">
-          Save &amp; connect
+        <button type="submit" class="btn btn-primary" disabled={!token.trim()}>
+          Use this token
         </button>
       </div>
     </form>
@@ -103,9 +81,35 @@ export function SettingsForm({ onDone }: { onDone?: () => void }) {
 }
 
 export function SettingsDialog({ onClose }: { onClose: () => void }) {
+  const repo = loadRepo();
   return (
     <Modal title="Settings" onClose={onClose}>
-      <SettingsForm onDone={onClose} />
+      <div class="settings">
+        <p>
+          Connected to{' '}
+          <strong>
+            {repo.owner}/{repo.name}
+          </strong>{' '}
+          <span class="muted">(branch {repo.branch})</span>
+        </p>
+        <div class="form-actions">
+          <button
+            type="button"
+            class="btn btn-danger"
+            onClick={() => {
+              onClose();
+              void store.signOut();
+            }}
+          >
+            Sign out
+          </button>
+        </div>
+        <details class="advanced">
+          <summary>Advanced: use a GitHub token instead</summary>
+          <TokenSteps />
+          <TokenForm onDone={onClose} />
+        </details>
+      </div>
     </Modal>
   );
 }

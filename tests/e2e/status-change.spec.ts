@@ -1,15 +1,13 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { HistoryFile, Job, JobsFile } from '../../shared/types.ts';
+import { login, PASSWORD, serveData, tokenSignIn, TOKEN } from './auth.ts';
 import { FakeGitHub } from './fake-github.ts';
 import { initialFiles } from './fixtures.ts';
 
-const TOKEN = 'github_pat_TESTONLY_0123456789abcdefSECRET';
-
-async function setup(page: Page, opts: { token?: string | null } = {}) {
-  const token = opts.token === undefined ? TOKEN : opts.token;
+async function setup(page: Page, opts: { data?: 'ok' | 'missing' } = {}) {
   const fake = new FakeGitHub(initialFiles());
   await fake.install(page);
-  if (token) await page.addInitScript((t) => localStorage.setItem('jt.token', t), token);
+  await serveData(page, opts.data ?? 'ok');
   const allUrls: string[] = [];
   const cspErrors: string[] = [];
   page.on('request', (r) => allUrls.push(r.url()));
@@ -17,6 +15,20 @@ async function setup(page: Page, opts: { token?: string | null } = {}) {
     if (m.type() === 'error' && /Content Security Policy/i.test(m.text())) cspErrors.push(m.text());
   });
   return { fake, allUrls, cspErrors };
+}
+
+/** Owner: open the site and sign in with a GitHub token (editable live mode). */
+async function openAsOwner(page: Page, keep = false) {
+  await page.goto('/');
+  await tokenSignIn(page, { keep });
+  await expect(page.getByRole('region', { name: 'Summary' })).toBeVisible({ timeout: 15_000 });
+}
+
+/** Viewer: simple login, read-only published data. */
+async function openAsViewer(page: Page, keep = false) {
+  await page.goto('/');
+  await login(page, { keep });
+  await expect(page.getByRole('region', { name: 'Summary' })).toBeVisible({ timeout: 15_000 });
 }
 
 test('status change saves through the API, survives a 409 conflict and logs history', async ({ page }) => {
@@ -39,7 +51,7 @@ test('status change saves through the API, survives a 409 conflict and logs hist
     }
   };
 
-  await page.goto('/');
+  await openAsOwner(page);
 
   const summary = page.getByRole('region', { name: 'Summary' });
   await expect(summary.locator('.summary-card').first()).toContainText('3');
@@ -91,13 +103,17 @@ test('status change saves through the API, survives a 409 conflict and logs hist
   expect(fake.authHeaders.every((h) => h === `Bearer ${TOKEN}`)).toBe(true);
   for (const u of [...allUrls, ...fake.urls]) expect(u).not.toContain(TOKEN);
   expect(await page.content()).not.toContain(TOKEN);
+  expect(await page.content()).not.toContain(PASSWORD);
   expect(cspErrors).toEqual([]);
+  // Without "keep me signed in" the session lives in sessionStorage only.
+  const where = await page.evaluate(() => ({ local: localStorage.getItem('jt.token'), session: sessionStorage.getItem('jt.token') }));
+  expect(where).toEqual({ local: null, session: TOKEN });
 });
 
 test('failed save rolls back and shows an inline error', async ({ page }) => {
   const { fake } = await setup(page);
   fake.beforePut = (path) => (path === 'data/jobs.json' ? { status: 500, message: 'boom' } : undefined);
-  await page.goto('/');
+  await openAsOwner(page);
   const select = page.getByLabel('Status: Legal Secretary');
   await select.selectOption('Interview');
   await expect(page.locator('.save-ind')).toHaveText('Save failed');
@@ -106,37 +122,103 @@ test('failed save rolls back and shows an inline error', async ({ page }) => {
   expect(fake.read<JobsFile>('data/jobs.json').jobs.find((j) => j.id === 'j_gamma')!.status).toBe('To apply');
 });
 
-test('no token shows the connect screen with no data', async ({ page }) => {
-  const { fake } = await setup(page, { token: null });
+test('the simple login shows everything read-only from data.json, without the API', async ({ page }) => {
+  const { fake, allUrls, cspErrors } = await setup(page);
   await page.goto('/');
-  await expect(page.getByText('Connect your token')).toBeVisible();
-  await expect(page.getByRole('link', { name: /fine-grained token/ }).first()).toHaveAttribute(
-    'href',
-    'https://github.com/settings/personal-access-tokens/new',
-  );
+  await login(page, { username: ' Lisinda ' });
+  await expect(page.getByRole('region', { name: 'Summary' })).toBeVisible();
+  await expect(page.getByText('PA to the Managing Director')).toBeVisible();
+  // Status and notes are visible as text; nothing is editable.
+  await expect(page.getByText('Ask about hybrid')).toBeVisible();
+  // (The closing-date filter is the only select left.)
+  await expect(page.locator('select.status-select')).toHaveCount(0);
+  await expect(page.locator('input[type="date"]')).toHaveCount(0);
+  await expect(page.locator('textarea')).toHaveCount(0);
+  await expect(page.locator('.status-badge').first()).toBeVisible();
+  await expect(page.getByRole('button', { name: '+ Add job' })).toHaveCount(0);
+  await expect(page.getByText(/Updated 5 min ago/)).toBeVisible();
   expect(fake.urls).toHaveLength(0);
-  await expect(page.locator('body')).not.toContainText('Alpha Ltd');
+  expect(allUrls.filter((u) => u.includes('api.github.com'))).toHaveLength(0);
+  expect(await page.content()).not.toContain(PASSWORD);
+  expect(cspErrors).toEqual([]);
 });
 
-test('a rejected token explains the problem', async ({ page }) => {
+test('wrong password or username shows a generic error and loads no data', async ({ page }) => {
+  const { fake, allUrls } = await setup(page);
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
+
+  const t0 = Date.now();
+  await login(page, { password: 'not-the-password' });
+  await expect(page.getByRole('alert')).toHaveText('Wrong username or password');
+  expect(Date.now() - t0).toBeGreaterThanOrEqual(600);
+
+  await login(page, { username: 'someone-else' });
+  await expect(page.getByRole('alert')).toHaveText('Wrong username or password');
+
+  await expect(page.getByRole('region', { name: 'Summary' })).toHaveCount(0);
+  await expect(page.locator('body')).not.toContainText('Alpha Ltd');
+  expect(fake.urls).toHaveLength(0);
+  expect(allUrls.filter((u) => u.includes('data.json') || u.includes('api.github.com'))).toHaveLength(0);
+});
+
+test('keep me signed in survives a reload, and Sign out clears storage', async ({ page }) => {
+  await setup(page);
+  await openAsViewer(page, true);
+  expect(await page.evaluate(() => localStorage.getItem('jt.viewer'))).toBe('1');
+
+  await page.reload();
+  await expect(page.getByRole('region', { name: 'Summary' })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
+  const left = await page.evaluate(() =>
+    ['jt.token', 'jt.repo', 'jt.viewer'].flatMap((k) => [localStorage.getItem(k), sessionStorage.getItem(k)]),
+  );
+  expect(left).toEqual([null, null, null, null, null, null]);
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
+});
+
+test('a missing data.json shows a friendly error', async ({ page }) => {
+  await setup(page, { data: 'missing' });
+  await page.goto('/');
+  await login(page);
+  await expect(page.getByRole('alert')).toContainText("couldn't be loaded");
+});
+
+test('a token GitHub rejects explains the problem and offers Sign out', async ({ page }) => {
   const { fake } = await setup(page);
   fake.failAll = 401;
   await page.goto('/');
+  await tokenSignIn(page);
   await expect(page.getByRole('alert')).toContainText('401');
-  // Only the last 4 characters of the saved token are ever shown.
-  await expect(page.getByPlaceholder(/Saved token ••••CRET/)).toBeVisible();
   expect(await page.content()).not.toContain(TOKEN);
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
 });
 
 test.describe('phone', () => {
   test.use({ viewport: { width: 375, height: 812 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true });
 
-  test('renders stacked cards without horizontal scroll', async ({ page }) => {
+  test('login screen fits without horizontal scroll', async ({ page }) => {
     await setup(page);
     await page.goto('/');
+    await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
+    const { scrollWidth, clientWidth } = await page.evaluate(() => ({
+      scrollWidth: document.documentElement.scrollWidth,
+      clientWidth: document.documentElement.clientWidth,
+    }));
+    expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
+    const h = await page.getByRole('button', { name: 'Sign in' }).evaluate((b) => b.getBoundingClientRect().height);
+    expect(h).toBeGreaterThanOrEqual(40);
+  });
+
+  test('renders stacked cards without horizontal scroll', async ({ page }) => {
+    await setup(page);
+    await openAsViewer(page);
     await expect(page.locator('.job-card').first()).toBeVisible();
     await expect(page.locator('tr[data-job-id]')).toHaveCount(0);
-    await expect(page.getByLabel('Status: PA to the Managing Director')).toBeVisible();
     const { scrollWidth, clientWidth } = await page.evaluate(() => ({
       scrollWidth: document.documentElement.scrollWidth,
       clientWidth: document.documentElement.clientWidth,

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import { countStatuses } from '../../shared/merge.ts';
 import { AddJobDialog } from './components/AddJobDialog.tsx';
 import { CompaniesView } from './components/CompaniesView.tsx';
-import { ConnectScreen } from './components/ConnectScreen.tsx';
+import { LoginScreen } from './components/LoginScreen.tsx';
 import { Filters } from './components/Filters.tsx';
 import { JobCards } from './components/JobCard.tsx';
 import { JobTable } from './components/JobTable.tsx';
@@ -72,10 +72,10 @@ export function App() {
     return (id: string) => m.get(id) ?? id;
   }, [categories]);
 
-  if (s.phase === 'no-token' || s.phase === 'error') {
+  if (s.phase === 'login' || s.phase === 'error') {
     return (
       <>
-        <ConnectScreen error={s.error} />
+        <LoginScreen error={s.error} />
         <Toasts toasts={s.toasts} />
       </>
     );
@@ -119,18 +119,32 @@ export function App() {
           <span class="muted small" title={s.checks?.updatedAt || undefined}>
             Last check ran {relativeTime(s.checks?.updatedAt || null, now)}
           </span>
-          <SaveIndicator save={s.save} />
+          {s.readOnly ? (
+            <span class="muted small" title={s.generatedAt || undefined}>
+              · Updated {relativeTime(s.generatedAt, now)}
+            </span>
+          ) : (
+            <SaveIndicator save={s.save} />
+          )}
         </div>
         <div class="topbar-actions">
-          <button type="button" class="btn" onClick={() => void store.load()} disabled={s.refreshing}>
+          <button type="button" class="btn" onClick={() => void store.refresh()} disabled={s.refreshing}>
             {s.refreshing ? 'Refreshing…' : 'Refresh'}
           </button>
-          <button type="button" class="btn btn-primary" onClick={() => setDialog('add')}>
-            + Add job
-          </button>
-          <button type="button" class="btn" onClick={() => setDialog('settings')} aria-label="Settings">
-            ⚙ <span class="hide-phone">Settings</span>
-          </button>
+          {s.readOnly ? (
+            <button type="button" class="btn" onClick={() => void store.signOut()}>
+              Sign out
+            </button>
+          ) : (
+            <>
+              <button type="button" class="btn btn-primary" onClick={() => setDialog('add')}>
+                + Add job
+              </button>
+              <button type="button" class="btn" onClick={() => setDialog('settings')} aria-label="Settings">
+                ⚙ <span class="hide-phone">Settings</span>
+              </button>
+            </>
+          )}
         </div>
       </header>
 
@@ -145,7 +159,7 @@ export function App() {
         <Tabs tabs={tabs} active={activeTab} onChange={changeTab} />
 
         {activeTab === COMPANIES ? (
-          <CompaniesView companies={s.jobs.companies} isPhone={isPhone} />
+          <CompaniesView companies={s.jobs.companies} isPhone={isPhone} readOnly={s.readOnly} />
         ) : (
           <>
             <Filters filters={filters} onChange={setFilters} shown={visible.length} total={tabJobs.length} compact={isPhone} />

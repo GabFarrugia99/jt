@@ -131,6 +131,8 @@ export interface Config {
   version: 1;
   /** owner/repo the dashboard reads and writes through the GitHub API. */
   repo: { owner: string; name: string; branch: string };
+  /** Simple login for the published read-only site (a gate, not access control). */
+  login?: { username: string; passwordSha256: string };
   categories: Category[];
   /** Phrases that, when found on a listing page, mean the job is closed. Lower-case. */
   closedPhrases: string[];

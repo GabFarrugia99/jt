@@ -19,6 +19,7 @@ on:
 
 permissions:
   contents: write
+  actions: write   # to start the Pages deploy when the data changed
 
 concurrency:
   group: check-listings
@@ -78,9 +79,29 @@ jobs:
       # The script reads and writes data/*.json through the GitHub Contents API with
       # SHA-checked retries, so it merges safely with status changes saved from the
       # dashboard in the meantime. It never touches status, date applied or notes.
+      - name: Remember the current commit
+        id: before
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "sha=$(gh api repos/${{ github.repository }}/commits/${{ github.ref_name }} --jq .sha)" >> "$GITHUB_OUTPUT"
+
       - name: Check listings
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           GITHUB_REF_NAME: ${{ github.ref_name }}
         run: npx tsx scripts/check-listings.ts ${{ steps.opts.outputs.args }}
+
+      # Commits made with GITHUB_TOKEN don't trigger other workflows, so start the
+      # deploy explicitly, and only when this run actually committed something.
+      - name: Refresh the published data
+        if: vars.DEPLOY_TO_PAGES == 'true' && !inputs.dry_run
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BEFORE: ${{ steps.before.outputs.sha }}
+        run: |
+          after=$(gh api repos/${{ github.repository }}/commits/${{ github.ref_name }} --jq .sha)
+          if [ "$after" != "$BEFORE" ]; then
+            gh workflow run deploy.yml --repo ${{ github.repository }} --ref ${{ github.ref_name }}
+            echo "Data changed; started the Pages deploy." >> "$GITHUB_STEP_SUMMARY"
+          fi
