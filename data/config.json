@@ -1,7 +1,6 @@
 {
   "version": 1,
   "repo": { "owner": "GabFarrugia99", "name": "jt", "branch": "main" },
-  "login": { "username": "lisinda", "passwordSha256": "71617ca6a1065a2f2c39d6c88d16121119dd47510605cb22346d812e35685e15" },
   "categories": [
     {
       "id": "pa",

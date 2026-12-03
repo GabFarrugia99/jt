@@ -1,7 +1,6 @@
-// Builds the published copy of the data (dist/data.json) shown read-only after the simple login.
-// The owner chose to publish the job data (including status, dates applied and notes) behind a
-// cosmetic login. Config is whitelisted: only the categories go out, never repo, checker or
-// login settings.
+// Builds the published copy of the data (dist/data.json) that the public site shows read-only.
+// The owner chose to publish the job data (including status, dates applied and notes) openly.
+// Config is whitelisted: only the categories go out, never repo or checker settings.
 import type { ChecksFile, Config, HistoryFile, JobsFile } from './types.ts';
 
 export interface PublishedData {

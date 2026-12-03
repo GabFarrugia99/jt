@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import { countStatuses } from '../../shared/merge.ts';
 import { AddJobDialog } from './components/AddJobDialog.tsx';
 import { CompaniesView } from './components/CompaniesView.tsx';
-import { LoginScreen } from './components/LoginScreen.tsx';
+import { ErrorScreen, OwnerDialog } from './components/ErrorScreen.tsx';
 import { Filters } from './components/Filters.tsx';
 import { JobCards } from './components/JobCard.tsx';
 import { JobTable } from './components/JobTable.tsx';
@@ -37,7 +37,7 @@ export function App() {
   const [tab, setTab] = useState(() => loadTab() ?? ALL);
   const [filters, setFilters] = useState<JobFilters>(EMPTY_FILTERS);
   const [sort, setSort] = useState<{ key: SortKey; dir: SortDir }>({ key: 'closingDate', dir: 'asc' });
-  const [dialog, setDialog] = useState<'add' | 'settings' | null>(null);
+  const [dialog, setDialog] = useState<'add' | 'settings' | 'owner' | null>(null);
 
   useEffect(() => {
     void store.connect();
@@ -72,10 +72,10 @@ export function App() {
     return (id: string) => m.get(id) ?? id;
   }, [categories]);
 
-  if (s.phase === 'login' || s.phase === 'error') {
+  if (s.phase === 'error') {
     return (
       <>
-        <LoginScreen error={s.error} />
+        <ErrorScreen error={s.error} readOnly={s.readOnly} />
         <Toasts toasts={s.toasts} />
       </>
     );
@@ -132,8 +132,8 @@ export function App() {
             {s.refreshing ? 'Refreshing…' : 'Refresh'}
           </button>
           {s.readOnly ? (
-            <button type="button" class="btn" onClick={() => void store.signOut()}>
-              Sign out
+            <button type="button" class="btn" onClick={() => setDialog('owner')}>
+              <span class="hide-phone">Owner: </span>Edit
             </button>
           ) : (
             <>
@@ -182,6 +182,7 @@ export function App() {
         />
       )}
       {dialog === 'settings' && <SettingsDialog onClose={() => setDialog(null)} />}
+      {dialog === 'owner' && <OwnerDialog onClose={() => setDialog(null)} />}
       <Toasts toasts={s.toasts} />
     </>
   );

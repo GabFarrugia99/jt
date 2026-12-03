@@ -1,20 +1,5 @@
 import preact from '@preact/preset-vite';
-import { readFileSync } from 'node:fs';
 import { defineConfig, type Plugin } from 'vite';
-
-/** Simple-login settings from data/config.json (tests can override the hash via env). */
-function loginSettings(): { username: string; passwordSha256: string } | null {
-  try {
-    const login = JSON.parse(readFileSync(new URL('./data/config.json', import.meta.url), 'utf8')).login;
-    if (!login?.username || !login?.passwordSha256) return null;
-    return {
-      username: String(login.username),
-      passwordSha256: process.env.JT_LOGIN_PASSWORD_SHA256 || String(login.passwordSha256),
-    };
-  } catch {
-    return null;
-  }
-}
 
 /**
  * index.html ships the strict production CSP. The dev server needs a little more
@@ -36,9 +21,6 @@ export default defineConfig({
   root: 'app',
   base: './',
   plugins: [preact(), devCsp()],
-  define: {
-    __LOGIN__: JSON.stringify(loginSettings()),
-  },
   envDir: '..',
   build: {
     outDir: '../dist',

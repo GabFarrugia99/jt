@@ -1,13 +1,10 @@
-import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { buildPublishedData } from '../../shared/publish.ts';
-import { checkLogin, normaliseUsername } from '../../app/src/lib/login.ts';
 import type { Config, JobsFile } from '../../shared/types.ts';
 
 const config: Config = {
   version: 1,
   repo: { owner: 'o', name: 'r', branch: 'main' },
-  login: { username: 'lisinda', passwordSha256: 'abc123' },
   categories: [{ id: 'pa', label: 'PA', keywords: ['personal assistant'] }],
   closedPhrases: ['expired'],
   scanBoards: false,
@@ -32,23 +29,8 @@ describe('buildPublishedData', () => {
   });
   it('only publishes the categories from the config', () => {
     const text = JSON.stringify(buildPublishedData(config, jobs, null, null, 'now'));
-    expect(text).not.toContain('passwordSha256');
-    expect(text).not.toContain('abc123');
     expect(text).not.toContain('ua-secret');
     expect(text).not.toContain('"repo"');
     expect(Object.keys(buildPublishedData(config, jobs, null, null, 'now').config)).toEqual(['categories']);
   });
-});
-
-describe('checkLogin', () => {
-  const expected = { username: 'lisinda', passwordSha256: createHash('sha256').update('pw-1').digest('hex') };
-  it('accepts the right username (case and spaces ignored) and password', async () => {
-    expect(await checkLogin(' Lisinda ', 'pw-1', expected)).toBe(true);
-  });
-  it('rejects a wrong password or username, and a missing config', async () => {
-    expect(await checkLogin('lisinda', 'pw-2', expected)).toBe(false);
-    expect(await checkLogin('gabriel', 'pw-1', expected)).toBe(false);
-    expect(await checkLogin('lisinda', 'pw-1', null)).toBe(false);
-  });
-  it('normalises usernames', () => expect(normaliseUsername('  LiSinda ')).toBe('lisinda'));
 });

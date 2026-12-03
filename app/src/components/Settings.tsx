@@ -26,7 +26,7 @@ export function TokenSteps() {
   );
 }
 
-/** Advanced sign-in with the owner's own GitHub token (instead of the password). */
+/** Owner sign-in with their own GitHub token (edits the live data in the repo). */
 export function TokenForm({ onDone }: { onDone?: () => void }) {
   const d = defaultRepo();
   const [token, setToken] = useState('');
@@ -104,8 +104,9 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
             Sign out
           </button>
         </div>
+        <p class="muted small">Signing out removes the token from this browser and goes back to the read-only view.</p>
         <details class="advanced">
-          <summary>Advanced: use a GitHub token instead</summary>
+          <summary>Use a different GitHub token</summary>
           <TokenSteps />
           <TokenForm onDone={onClose} />
         </details>
