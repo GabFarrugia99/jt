@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "repo": { "owner": "GabFarrugia99", "name": "jt", "branch": "main" },
+  "categories": [
+    {
+      "id": "pa",
+      "label": "PA & Executive Assistant",
+      "keywords": ["personal assistant", "executive assistant", "pa to", "legal secretary", "secretary", "legal office administrator", "office administrator"]
+    },
+    {
+      "id": "corporate",
+      "label": "Corporate & Maritime Admin",
+      "keywords": ["shipping administrator", "yacht", "vessel", "maritime", "ship registration", "corporate services", "company secretarial", "corporate administrator", "private client"]
+    },
+    {
+      "id": "compliance",
+      "label": "Compliance, KYC & Onboarding",
+      "keywords": ["kyc", "onboarding", "aml", "anti-money laundering", "due diligence", "compliance administrator", "compliance officer", "compliance assistant"]
+    },
+    {
+      "id": "accounts",
+      "label": "Accounts & Office Management",
+      "keywords": ["office manager", "accounts assistant", "accounts administrator", "accounts officer", "bookkeeper", "book keeping", "payroll", "accounts payable", "accounts receivable", "credit control"]
+    }
+  ],
+  "closedPhrases": [
+    "no longer accepting applications",
+    "no longer accepting",
+    "position is no longer active",
+    "this job is no longer available",
+    "job is no longer available",
+    "this vacancy has expired",
+    "vacancy has been filled",
+    "this position has been filled",
+    "listing has expired",
+    "job has expired",
+    "job status:\nclosed",
+    "job status: closed",
+    "applications are now closed",
+    "that job doesn't exist",
+    "job not found"
+  ],
+  "scanBoards": false,
+  "boards": [
+    { "id": "jobhound-admin", "name": "Jobhound – Administrative & Clerical", "url": "https://jobhound.mt/jobs/catalog/administrative-and-clerical-jobs-in-malta", "parser": "jobhound", "enabled": true },
+    { "id": "jobhound-legal", "name": "Jobhound – Legal & Compliance", "url": "https://jobhound.mt/jobs/catalog/legal-and-compliance-jobs-in-malta", "parser": "jobhound", "enabled": true }
+  ],
+  "excludeKeywords": ["lawyer", "associate lawyer", "engineer", "technician", "driver", "chef", "nurse", "developer", "mlro"],
+  "check": {
+    "userAgent": "jt-job-tracker/0.1 (personal job-application tracker; +https://github.com/GabFarrugia99/jt)",
+    "delayMs": 3000,
+    "timeoutMs": 15000,
+    "skipHosts": ["linkedin.com", "indeed.com", "glassdoor.com"]
+  }
+}

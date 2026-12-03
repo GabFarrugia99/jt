@@ -1,0 +1,63 @@
+name: Deploy to GitHub Pages
+
+# The site contains only the app: no job data is built in. The dashboard loads
+# data/*.json from this private repo at runtime with your token. Data commits
+# (status changes, hourly checks) therefore don't need a redeploy and are excluded below.
+#
+# GitHub Pages from a private repo needs GitHub Pro (or Team/Enterprise). On GitHub Free,
+# use Cloudflare Pages instead (see README); this workflow only runs when the repository
+# variable DEPLOY_TO_PAGES is set to true.
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'data/**'
+      - '**.md'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    # Opt-in: set the repository variable DEPLOY_TO_PAGES=true once Pages is enabled.
+    if: vars.DEPLOY_TO_PAGES == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
+      - name: Build
+        env:
+          VITE_REPO_OWNER: ${{ github.repository_owner }}
+          VITE_REPO_NAME: ${{ github.event.repository.name }}
+          VITE_REPO_BRANCH: ${{ github.event.repository.default_branch }}
+        run: npm run build
+      - name: Make sure no job data was bundled
+        run: |
+          if grep -rqE '"addedAt": ?"20[0-9]{2}-' dist/ ; then echo "dist/ contains job data"; exit 1; fi
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
