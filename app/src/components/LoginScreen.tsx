@@ -1,16 +1,16 @@
 import { useState } from 'preact/hooks';
-import { store, type LoadError, type VaultState } from '../store.ts';
+import { store, type LoadError } from '../store.ts';
 import { TokenForm, TokenSteps } from './Settings.tsx';
 
-/** First screen: username + password unlock the encrypted session in ./auth.json. Shows no data. */
-export function LoginScreen({ error, vault }: { error: LoadError | null; vault: VaultState }) {
+/** First screen: simple username + password login, then the read-only dashboard. */
+export function LoginScreen({ error }: { error: LoadError | null }) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [keep, setKeep] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [advanced, setAdvanced] = useState(false);
-  const missing = vault === 'missing';
+  const missing = false;
 
   const submit = async (e: Event) => {
     e.preventDefault();
@@ -32,7 +32,7 @@ export function LoginScreen({ error, vault }: { error: LoadError | null; vault: 
 
         {error ? (
           <div class="error-box" role="alert">
-            <strong>Signed in, but the data couldn't be loaded.</strong>
+            <strong>The data couldn't be loaded.</strong>
             <p>{error.message}</p>
             <div class="form-actions">
               <button type="button" class="btn" onClick={() => void store.signOut()}>
@@ -42,14 +42,6 @@ export function LoginScreen({ error, vault }: { error: LoadError | null; vault: 
                 Try again
               </button>
             </div>
-          </div>
-        ) : missing ? (
-          <div class="info-box" role="status">
-            <strong>This site isn't configured yet.</strong>
-            <p>
-              Password sign-in is set up at deploy time (DASHBOARD_PASSWORD and DASHBOARD_TOKEN). Until then the
-              owner can use a GitHub token below.
-            </p>
           </div>
         ) : (
           <form class="login-form" onSubmit={submit}>
@@ -95,7 +87,7 @@ export function LoginScreen({ error, vault }: { error: LoadError | null; vault: 
         {!error && (
           <div class="advanced">
             <button type="button" class="link-btn" aria-expanded={advanced || missing} onClick={() => setAdvanced(!advanced)}>
-              Advanced: use a GitHub token instead
+              Owner: edit with a GitHub token
             </button>
             {(advanced || missing) && (
               <>

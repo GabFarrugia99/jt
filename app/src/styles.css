@@ -983,3 +983,7 @@ details.advanced > summary {
     width: 100%;
   }
 }
+
+/* Read-only (simple login) view */
+.notes-text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.9em; }
+.status-badge { white-space: nowrap; }

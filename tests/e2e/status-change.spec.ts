@@ -1,13 +1,13 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { HistoryFile, Job, JobsFile } from '../../shared/types.ts';
-import { login, PASSWORD, serveAuth, TOKEN } from './auth.ts';
+import { login, PASSWORD, serveData, tokenSignIn, TOKEN } from './auth.ts';
 import { FakeGitHub } from './fake-github.ts';
 import { initialFiles } from './fixtures.ts';
 
-async function setup(page: Page, opts: { auth?: 'ok' | 'missing' } = {}) {
+async function setup(page: Page, opts: { data?: 'ok' | 'missing' } = {}) {
   const fake = new FakeGitHub(initialFiles());
   await fake.install(page);
-  await serveAuth(page, opts.auth ?? 'ok');
+  await serveData(page, opts.data ?? 'ok');
   const allUrls: string[] = [];
   const cspErrors: string[] = [];
   page.on('request', (r) => allUrls.push(r.url()));
@@ -17,8 +17,15 @@ async function setup(page: Page, opts: { auth?: 'ok' | 'missing' } = {}) {
   return { fake, allUrls, cspErrors };
 }
 
-/** Open the site and sign in with the test password. */
-async function openSignedIn(page: Page, keep = false) {
+/** Owner: open the site and sign in with a GitHub token (editable live mode). */
+async function openAsOwner(page: Page, keep = false) {
+  await page.goto('/');
+  await tokenSignIn(page, { keep });
+  await expect(page.getByRole('region', { name: 'Summary' })).toBeVisible({ timeout: 15_000 });
+}
+
+/** Viewer: simple login, read-only published data. */
+async function openAsViewer(page: Page, keep = false) {
   await page.goto('/');
   await login(page, { keep });
   await expect(page.getByRole('region', { name: 'Summary' })).toBeVisible({ timeout: 15_000 });
@@ -44,7 +51,7 @@ test('status change saves through the API, survives a 409 conflict and logs hist
     }
   };
 
-  await openSignedIn(page);
+  await openAsOwner(page);
 
   const summary = page.getByRole('region', { name: 'Summary' });
   await expect(summary.locator('.summary-card').first()).toContainText('3');
@@ -106,7 +113,7 @@ test('status change saves through the API, survives a 409 conflict and logs hist
 test('failed save rolls back and shows an inline error', async ({ page }) => {
   const { fake } = await setup(page);
   fake.beforePut = (path) => (path === 'data/jobs.json' ? { status: 500, message: 'boom' } : undefined);
-  await openSignedIn(page);
+  await openAsOwner(page);
   const select = page.getByLabel('Status: Legal Secretary');
   await select.selectOption('Interview');
   await expect(page.locator('.save-ind')).toHaveText('Save failed');
@@ -115,16 +122,36 @@ test('failed save rolls back and shows an inline error', async ({ page }) => {
   expect(fake.read<JobsFile>('data/jobs.json').jobs.find((j) => j.id === 'j_gamma')!.status).toBe('To apply');
 });
 
-test('wrong password or username shows a generic error and calls no API', async ({ page }) => {
+test('the simple login shows everything read-only from data.json, without the API', async ({ page }) => {
+  const { fake, allUrls, cspErrors } = await setup(page);
+  await page.goto('/');
+  await login(page, { username: ' Lisinda ' });
+  await expect(page.getByRole('region', { name: 'Summary' })).toBeVisible();
+  await expect(page.getByText('PA to the Managing Director')).toBeVisible();
+  // Status and notes are visible as text; nothing is editable.
+  await expect(page.getByText('Ask about hybrid')).toBeVisible();
+  // (The closing-date filter is the only select left.)
+  await expect(page.locator('select.status-select')).toHaveCount(0);
+  await expect(page.locator('input[type="date"]')).toHaveCount(0);
+  await expect(page.locator('textarea')).toHaveCount(0);
+  await expect(page.locator('.status-badge').first()).toBeVisible();
+  await expect(page.getByRole('button', { name: '+ Add job' })).toHaveCount(0);
+  await expect(page.getByText(/Updated 5 min ago/)).toBeVisible();
+  expect(fake.urls).toHaveLength(0);
+  expect(allUrls.filter((u) => u.includes('api.github.com'))).toHaveLength(0);
+  expect(await page.content()).not.toContain(PASSWORD);
+  expect(cspErrors).toEqual([]);
+});
+
+test('wrong password or username shows a generic error and loads no data', async ({ page }) => {
   const { fake, allUrls } = await setup(page);
   await page.goto('/');
   await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
-  await expect(page.getByText('Connect your token')).toHaveCount(0);
 
   const t0 = Date.now();
   await login(page, { password: 'not-the-password' });
   await expect(page.getByRole('alert')).toHaveText('Wrong username or password');
-  expect(Date.now() - t0).toBeGreaterThanOrEqual(900); // deliberate delay after a failure
+  expect(Date.now() - t0).toBeGreaterThanOrEqual(600);
 
   await login(page, { username: 'someone-else' });
   await expect(page.getByRole('alert')).toHaveText('Wrong username or password');
@@ -132,52 +159,39 @@ test('wrong password or username shows a generic error and calls no API', async 
   await expect(page.getByRole('region', { name: 'Summary' })).toHaveCount(0);
   await expect(page.locator('body')).not.toContainText('Alpha Ltd');
   expect(fake.urls).toHaveLength(0);
-  expect(allUrls.filter((u) => u.includes('api.github.com'))).toHaveLength(0);
-  expect(await page.evaluate(() => localStorage.getItem('jt.token') ?? sessionStorage.getItem('jt.token'))).toBeNull();
+  expect(allUrls.filter((u) => u.includes('data.json') || u.includes('api.github.com'))).toHaveLength(0);
 });
 
 test('keep me signed in survives a reload, and Sign out clears storage', async ({ page }) => {
   await setup(page);
-  await openSignedIn(page, true);
-  expect(await page.evaluate(() => localStorage.getItem('jt.token'))).toBe(TOKEN);
+  await openAsViewer(page, true);
+  expect(await page.evaluate(() => localStorage.getItem('jt.viewer'))).toBe('1');
 
   await page.reload();
   await expect(page.getByRole('region', { name: 'Summary' })).toBeVisible();
 
-  await page.getByRole('button', { name: 'Settings' }).click();
-  // No token field unless the owner opens the advanced section.
-  await expect(page.getByLabel('GitHub token')).toBeHidden();
   await page.getByRole('button', { name: 'Sign out' }).click();
-
   await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
   const left = await page.evaluate(() =>
-    ['jt.token', 'jt.repo'].flatMap((k) => [localStorage.getItem(k), sessionStorage.getItem(k)]),
+    ['jt.token', 'jt.repo', 'jt.viewer'].flatMap((k) => [localStorage.getItem(k), sessionStorage.getItem(k)]),
   );
-  expect(left).toEqual([null, null, null, null]);
+  expect(left).toEqual([null, null, null, null, null, null]);
   await page.reload();
   await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
 });
 
-test('a site without auth.json says so and offers the advanced token option', async ({ page }) => {
-  const { fake } = await setup(page, { auth: 'missing' });
+test('a missing data.json shows a friendly error', async ({ page }) => {
+  await setup(page, { data: 'missing' });
   await page.goto('/');
-  await expect(page.getByText("This site isn't configured yet.")).toBeVisible();
-  await expect(page.getByRole('link', { name: /fine-grained token/ })).toHaveAttribute(
-    'href',
-    'https://github.com/settings/personal-access-tokens/new',
-  );
-  expect(fake.urls).toHaveLength(0);
-  await page.getByLabel('GitHub token').fill(TOKEN);
-  await page.getByRole('button', { name: 'Use this token' }).click();
-  await expect(page.getByRole('region', { name: 'Summary' })).toBeVisible();
-  expect(fake.authHeaders.every((h) => h === `Bearer ${TOKEN}`)).toBe(true);
+  await login(page);
+  await expect(page.getByRole('alert')).toContainText("couldn't be loaded");
 });
 
 test('a token GitHub rejects explains the problem and offers Sign out', async ({ page }) => {
   const { fake } = await setup(page);
   fake.failAll = 401;
   await page.goto('/');
-  await login(page);
+  await tokenSignIn(page);
   await expect(page.getByRole('alert')).toContainText('401');
   expect(await page.content()).not.toContain(TOKEN);
   await page.getByRole('button', { name: 'Sign out' }).click();
@@ -202,10 +216,9 @@ test.describe('phone', () => {
 
   test('renders stacked cards without horizontal scroll', async ({ page }) => {
     await setup(page);
-    await openSignedIn(page);
+    await openAsViewer(page);
     await expect(page.locator('.job-card').first()).toBeVisible();
     await expect(page.locator('tr[data-job-id]')).toHaveCount(0);
-    await expect(page.getByLabel('Status: PA to the Managing Director')).toBeVisible();
     const { scrollWidth, clientWidth } = await page.evaluate(() => ({
       scrollWidth: document.documentElement.scrollWidth,
       clientWidth: document.documentElement.clientWidth,

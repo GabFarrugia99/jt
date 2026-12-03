@@ -1,4 +1,8 @@
+import { createHash } from 'node:crypto';
 import { defineConfig, devices } from '@playwright/test';
+
+// Must match PASSWORD in tests/e2e/auth.ts.
+const TEST_PASSWORD_SHA256 = createHash('sha256').update('test-pass-123').digest('hex');
 
 const PORT = 4173;
 
@@ -17,6 +21,7 @@ export default defineConfig({
     command: `npx vite build && npx vite preview --port ${PORT} --strictPort`,
     url: `http://localhost:${PORT}/`,
     reuseExistingServer: false,
+    env: { JT_LOGIN_PASSWORD_SHA256: TEST_PASSWORD_SHA256 },
     timeout: 120_000,
   },
 });

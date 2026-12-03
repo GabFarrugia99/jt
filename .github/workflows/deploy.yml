@@ -1,22 +1,16 @@
 name: Deploy to GitHub Pages
 
-# The site contains only the app and auth.json: no job data is built in. auth.json holds
-# a GitHub token encrypted with the login password (AES-GCM, PBKDF2-SHA256 600k), so the
-# site can be public while only someone with the username and password can use it.
-# After login the dashboard loads data/*.json live from this private repo, so data
-# commits (status changes, hourly checks) don't need a redeploy and are excluded below.
+# The site contains the app and data.json, a copy of data/jobs.json, checks.json and
+# history.json. The login screen is a simple gate, not real access control: anyone with
+# the URL can read data.json. The site is rebuilt on every data commit from the dashboard,
+# and the hourly check triggers it when it changed something.
 #
-# Required repository secrets: DASHBOARD_PASSWORD, DASHBOARD_TOKEN.
-# Optional repository variable: DASHBOARD_USERNAME (defaults to "lisinda").
-#
-# GitHub Pages from a private repo needs GitHub Pro (or Team/Enterprise). On GitHub Free,
-# use Cloudflare Pages instead (see README); this workflow only runs when the repository
-# variable DEPLOY_TO_PAGES is set to true.
+# GitHub Pages from a private repo needs GitHub Pro (or Team/Enterprise). This workflow
+# only runs when the repository variable DEPLOY_TO_PAGES is set to true.
 on:
   push:
     branches: [main]
     paths-ignore:
-      - 'data/**'
       - '**.md'
   workflow_dispatch:
 
@@ -48,26 +42,16 @@ jobs:
           VITE_REPO_OWNER: ${{ github.repository_owner }}
           VITE_REPO_NAME: ${{ github.event.repository.name }}
           VITE_REPO_BRANCH: ${{ github.event.repository.default_branch }}
-          DASHBOARD_USERNAME: ${{ vars.DASHBOARD_USERNAME || 'lisinda' }}
-          DASHBOARD_PASSWORD: ${{ secrets.DASHBOARD_PASSWORD }}
-          DASHBOARD_TOKEN: ${{ secrets.DASHBOARD_TOKEN }}
+        run: npm run build
+      - name: Check what was published
         run: |
-          if [ -z "$DASHBOARD_PASSWORD" ] || [ -z "$DASHBOARD_TOKEN" ]; then
-            echo "::error::Set the DASHBOARD_PASSWORD and DASHBOARD_TOKEN repository secrets first (see README)."
-            exit 1
+          test -f dist/data.json
+          if grep -rqE '"(passwordSha256|userAgent)"' dist/data.json; then
+            echo "::error::data.json contains config it shouldn't"; exit 1
           fi
-          npm run build
-      - name: Make sure no secrets or job data were published
-        env:
-          DASHBOARD_PASSWORD: ${{ secrets.DASHBOARD_PASSWORD }}
-          DASHBOARD_TOKEN: ${{ secrets.DASHBOARD_TOKEN }}
-        run: |
-          test -f dist/auth.json
-          if grep -rqF -- "$DASHBOARD_TOKEN" dist/ || grep -rqF -- "$DASHBOARD_PASSWORD" dist/; then
-            echo "::error::A secret ended up in dist/"; exit 1
-          fi
-          if grep -rqE '"addedAt": ?"20[0-9]{2}-' dist/; then
-            echo "::error::Job data was bundled into dist/"; exit 1
+          # Personal contact details (e.g. from a CV) must never be published.
+          if grep -rqiE '[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}|\+356 ?[0-9]{4} ?[0-9]{4}' dist/data.json; then
+            echo "::error::data.json contains an email address or phone number"; exit 1
           fi
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4

@@ -5,6 +5,7 @@
 const TOKEN_KEY = 'jt.token';
 const REPO_KEY = 'jt.repo';
 const TAB_KEY = 'jt.tab';
+const VIEWER_KEY = 'jt.viewer';
 
 export interface RepoSettings {
   owner: string;
@@ -76,11 +77,19 @@ export function saveSession(token: string, repo: RepoSettings, keep: boolean): v
   set(a, REPO_KEY, JSON.stringify(repo));
 }
 
-/** Clear the session from both storage areas. */
+/** Simple-login session flag (read-only viewer). */
+export const loadViewer = (): boolean => getSession(VIEWER_KEY) === '1';
+export function saveViewer(keep: boolean): void {
+  signOut();
+  set(keep ? 'local' : 'session', VIEWER_KEY, '1');
+}
+
+/** Clear every session (viewer and token) from both storage areas. */
 export function signOut(): void {
   for (const a of ['local', 'session'] as const) {
     set(a, TOKEN_KEY, null);
     set(a, REPO_KEY, null);
+    set(a, VIEWER_KEY, null);
   }
 }
 

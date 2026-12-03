@@ -54,6 +54,8 @@ export function ListingBadge({ check, now }: { check: ListingCheck | undefined; 
 }
 
 export function StatusSelect({ job }: { job: Job }) {
+  if (store.state.readOnly)
+    return <span class={`badge status-badge status-${STATUSES.indexOf(job.status)}`}>{job.status}</span>;
   return (
     <select
       class={`status-select status-${STATUSES.indexOf(job.status)}`}
@@ -71,6 +73,8 @@ export function StatusSelect({ job }: { job: Job }) {
 }
 
 export function DateApplied({ job }: { job: Job }) {
+  if (store.state.readOnly)
+    return job.dateApplied ? <span>{formatDate(job.dateApplied)}</span> : <span class="muted">—</span>;
   return (
     <input
       type="date"
@@ -87,6 +91,11 @@ export function DateApplied({ job }: { job: Job }) {
 
 /** Notes are saved on blur or with the Save button: never one commit per keystroke. */
 export function NotesEditor({ job }: { job: Job }) {
+  if (store.state.readOnly) return job.notes ? <p class="notes-text">{job.notes}</p> : <span class="muted">—</span>;
+  return <NotesInput job={job} />;
+}
+
+function NotesInput({ job }: { job: Job }) {
   const saved = job.notes ?? '';
   const [draft, setDraft] = useState(saved);
   const [focused, setFocused] = useState(false);
